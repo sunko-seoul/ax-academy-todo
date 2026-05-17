@@ -13,6 +13,7 @@ import { CATEGORIES, VIEWS } from '@/lib/store/sample-data';
 import { viewCount, catCount } from '@/lib/store/selectors';
 import { Icon } from '@/components/shared/Icon';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
+import { createClient } from '@/lib/supabase/client';
 
 interface SideNavProps {
   activeView?: ViewId | null;
@@ -23,6 +24,12 @@ interface SideNavProps {
 export function SideNav({ activeView, activeCat, activeRoute }: SideNavProps) {
   const router = useRouter();
   const { tasks } = useTasks();
+
+  const handleLogout = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push('/');
+  };
 
   const onMain = !activeRoute;
 
@@ -124,6 +131,16 @@ export function SideNav({ activeView, activeCat, activeRoute }: SideNavProps) {
 
       <div className="nav__footer" style={{ marginTop: 'auto', paddingTop: 8 }}>
         <ThemeToggle />
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={handleLogout}
+          style={{ width: '100%', justifyContent: 'flex-start', marginTop: 4 }}
+          aria-label="로그아웃"
+        >
+          <Icon name="logout" size={14} />
+          <span>로그아웃</span>
+        </button>
       </div>
     </aside>
   );

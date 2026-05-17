@@ -1,21 +1,58 @@
 'use client';
 
 // Login screen — split layout: dark hero on the left, form on the right.
-// Presentational: there is no real auth, so the login and social buttons just
-// route to /main.
+// Real auth: signInWithPassword, signUp, signInWithOAuth (Google) via Supabase.
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon, GoogleIcon } from '@/components/shared/Icon';
 import { Check } from '@/components/shared/Check';
+import { createClient } from '@/lib/supabase/client';
 
 export function LoginScreen() {
   const router = useRouter();
-  const [email, setEmail] = useState('minji@demodev.kr');
-  const [pw, setPw] = useState('••••••••••');
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
   const [remember, setRemember] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  const goToMain = () => router.push('/main');
+  const supabase = createClient();
+
+  const handleLogin = async () => {
+    if (!email || !pw) { setError('이메일과 비밀번호를 입력해주세요.'); return; }
+    setError(null);
+    setLoading(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password: pw });
+    setLoading(false);
+    if (error) {
+      setError(error.message);
+    } else {
+      router.push('/main');
+    }
+  };
+
+  const handleSignUp = async () => {
+    if (!email || !pw) { setError('이메일과 비밀번호를 입력해주세요.'); return; }
+    if (pw.length < 6) { setError('비밀번호는 6자 이상이어야 합니다.'); return; }
+    setError(null);
+    setLoading(true);
+    const { error } = await supabase.auth.signUp({ email, password: pw });
+    setLoading(false);
+    if (error) {
+      setError(error.message);
+    } else {
+      router.push('/main');
+    }
+  };
+
+  const handleGoogle = async () => {
+    setError(null);
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${location.origin}/auth/callback` },
+    });
+  };
 
   return (
     <div className="login">
@@ -66,21 +103,20 @@ export function LoginScreen() {
               className="btn btn--outline"
               type="button"
               style={{ height: 44, justifyContent: 'center', gap: 8 }}
-              onClick={goToMain}
+              onClick={handleGoogle}
+              disabled={loading}
             >
               <GoogleIcon size={16} /> Google
-            </button>
-            <button
-              className="btn btn--outline"
-              type="button"
-              style={{ height: 44, justifyContent: 'center', gap: 8 }}
-              onClick={goToMain}
-            >
-              <Icon name="github" size={16} /> GitHub
             </button>
           </div>
 
           <div className="login__divider">또는 이메일로</div>
+
+          {error && (
+            <p role="alert" style={{ color: 'var(--color-red-500)', fontSize: 14 }}>
+              {error}
+            </p>
+          )}
 
           <div className="login__group">
             <label htmlFor="login-email">이메일</label>
@@ -98,7 +134,6 @@ export function LoginScreen() {
           <div className="login__group">
             <div className="login__row">
               <label htmlFor="login-pw">비밀번호</label>
-              <a href="#">잊어버리셨나요?</a>
             </div>
             <div className="field field--lg">
               <input
@@ -123,14 +158,20 @@ export function LoginScreen() {
           <button
             className="btn btn--primary btn--lg btn--block"
             type="button"
-            onClick={goToMain}
+            onClick={handleLogin}
+            disabled={loading}
           >
-            로그인
+            {loading ? '처리 중…' : '로그인'}
           </button>
 
-          <div className="login__signup">
-            계정이 없으신가요? <a href="#">무료로 시작하기</a>
-          </div>
+          <button
+            className="btn btn--outline btn--lg btn--block"
+            type="button"
+            onClick={handleSignUp}
+            disabled={loading}
+          >
+            회원가입
+          </button>
         </div>
       </div>
     </div>

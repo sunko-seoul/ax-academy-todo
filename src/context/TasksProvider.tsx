@@ -1,26 +1,32 @@
 'use client';
 
-// Shared task state. Thin React wrapper around the pure tasksReducer — IDs are
-// generated here so the reducer stays deterministic.
+// Shared task state. Thin React wrapper around the pure tasksReducer.
 //
-// Persistence: the reducer is initialised with SAMPLE_TASKS (same value on the
-// server and the client, so hydration matches), then a mount effect dispatches
-// `hydrate` with whatever loadTasks() returns from localStorage. A second
-// effect persists every subsequent change; its first run is skipped so loading
-// stored data doesn't immediately echo a redundant write before hydration.
+// Persistence: Supabase cloud storage (replaces localStorage).
+// Mount effect loads tasks from Supabase. Each action (add/update/delete)
+// writes to Supabase and then updates local state via dispatch.
 
 import {
   createContext,
   useContext,
   useEffect,
   useReducer,
-  useRef,
   type ReactNode,
 } from 'react';
 import type { CategoryId, Task, ViewId } from '@/lib/types';
 import { tasksReducer } from '@/lib/store/reducer';
 import { SAMPLE_TASKS } from '@/lib/store/sample-data';
-import { loadTasks, saveTasks } from '@/lib/store/persistence';
+import {
+  loadTasksFromSupabase,
+  insertTask,
+  updateTask as dbUpdateTask,
+  deleteTask as dbDeleteTask,
+  insertSubtask,
+  updateSubtask,
+  deleteSubtask,
+} from '@/lib/store/supabase-persistence';
+import { createClient } from '@/lib/supabase/client';
+import { TODAY_KEY } from '@/lib/store/dates';
 
 interface TasksContextValue {
   tasks: Task[];
@@ -36,42 +42,86 @@ interface TasksContextValue {
 
 const TasksContext = createContext<TasksContextValue | null>(null);
 
-const genId = (prefix: string) =>
-  prefix + Math.random().toString(36).slice(2, 8);
+/** 뷰/카테고리 힌트에서 기본 category를 결정 */
+function defaultCategory(
+  categoryHint: CategoryId | null,
+  view: ViewId
+): CategoryId {
+  if (categoryHint) return categoryHint;
+  if (view === 'today' || view === 'upcoming' || view === 'inbox') return 'personal';
+  return 'personal';
+}
 
 export function TasksProvider({ children }: { children: ReactNode }) {
+  // SSR 하이드레이션 일치를 위해 SAMPLE_TASKS로 초기화 후 Supabase 데이터로 교체
   const [tasks, dispatch] = useReducer(tasksReducer, SAMPLE_TASKS);
-  const ready = useRef(false);
 
-  // Load persisted tasks after mount (post-hydration so SSR HTML matches).
+  // 마운트 시 Supabase에서 실제 할 일 로드
   useEffect(() => {
-    dispatch({ type: 'hydrate', tasks: loadTasks() });
+    loadTasksFromSupabase().then((loaded) => {
+      dispatch({ type: 'hydrate', tasks: loaded });
+    });
   }, []);
-
-  // Persist on every change; skip the first run so the pre-hydration render
-  // can't clobber stored data.
-  useEffect(() => {
-    if (!ready.current) {
-      ready.current = true;
-      return;
-    }
-    saveTasks(tasks);
-  }, [tasks]);
 
   const value: TasksContextValue = {
     tasks,
-    addTask: (title, categoryHint, view) =>
-      dispatch({ type: 'add', id: genId('t'), title, categoryHint, view }),
-    updateTask: (id, patch) => dispatch({ type: 'update', id, patch }),
-    deleteTask: (id) => dispatch({ type: 'delete', id }),
-    toggleDone: (id) => dispatch({ type: 'toggleDone', id }),
-    toggleStar: (id) => dispatch({ type: 'toggleStar', id }),
-    addSub: (taskId, text) =>
-      dispatch({ type: 'addSub', taskId, subId: genId('s'), text }),
-    toggleSub: (taskId, subId) =>
-      dispatch({ type: 'toggleSub', taskId, subId }),
-    deleteSub: (taskId, subId) =>
-      dispatch({ type: 'deleteSub', taskId, subId }),
+
+    addTask: async (title, categoryHint, view) => {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const taskData: Omit<Task, 'id' | 'subs'> = {
+        title,
+        due: view === 'upcoming' ? '' : TODAY_KEY,
+        priority: 'none',
+        category: defaultCategory(categoryHint, view),
+        starred: false,
+        done: false,
+        notes: '',
+      };
+      const id = await insertTask(taskData, user.id);
+      dispatch({ type: 'add', id, title, categoryHint, view });
+    },
+
+    updateTask: (id, patch) => {
+      dbUpdateTask(id, patch);
+      dispatch({ type: 'update', id, patch });
+    },
+
+    deleteTask: (id) => {
+      dbDeleteTask(id);
+      dispatch({ type: 'delete', id });
+    },
+
+    toggleDone: (id) => {
+      const task = tasks.find((t) => t.id === id);
+      if (task) dbUpdateTask(id, { done: !task.done });
+      dispatch({ type: 'toggleDone', id });
+    },
+
+    toggleStar: (id) => {
+      const task = tasks.find((t) => t.id === id);
+      if (task) dbUpdateTask(id, { starred: !task.starred });
+      dispatch({ type: 'toggleStar', id });
+    },
+
+    addSub: async (taskId, text) => {
+      const subId = await insertSubtask(taskId, text);
+      dispatch({ type: 'addSub', taskId, subId, text });
+    },
+
+    toggleSub: (taskId, subId) => {
+      const task = tasks.find((t) => t.id === taskId);
+      const sub = task?.subs.find((s) => s.id === subId);
+      if (sub) updateSubtask(subId, { done: !sub.done });
+      dispatch({ type: 'toggleSub', taskId, subId });
+    },
+
+    deleteSub: (taskId, subId) => {
+      deleteSubtask(subId);
+      dispatch({ type: 'deleteSub', taskId, subId });
+    },
   };
 
   return (

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SideNav } from '@/components/shared/SideNav';
 import { TasksProvider } from '@/context/TasksProvider';
@@ -10,7 +10,17 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
-beforeEach(() => push.mockClear());
+const mockSignOut = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    auth: { signOut: mockSignOut },
+  }),
+}));
+
+beforeEach(() => {
+  push.mockClear();
+  mockSignOut.mockClear();
+});
 
 function renderNav(props: Parameters<typeof SideNav>[0] = {}) {
   return render(
@@ -81,5 +91,20 @@ describe('SideNav', () => {
     expect(
       screen.getByRole('switch', { name: /테마/ }),
     ).toBeInTheDocument();
+  });
+
+  it('renders a 로그아웃 button', () => {
+    renderNav();
+    expect(screen.getByRole('button', { name: /로그아웃/ })).toBeInTheDocument();
+  });
+
+  it('calls signOut and navigates to / when 로그아웃 is clicked', async () => {
+    mockSignOut.mockResolvedValue({ error: null });
+    renderNav();
+    await userEvent.click(screen.getByRole('button', { name: /로그아웃/ }));
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalled();
+      expect(push).toHaveBeenCalledWith('/');
+    });
   });
 });
