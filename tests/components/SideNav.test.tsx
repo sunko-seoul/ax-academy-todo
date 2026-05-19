@@ -13,7 +13,11 @@ vi.mock('next/navigation', () => ({
 const mockSignOut = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
-    auth: { signOut: mockSignOut },
+    auth: {
+      signOut: mockSignOut,
+      getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'test-user' } } }),
+      onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } }),
+    },
   }),
 }));
 

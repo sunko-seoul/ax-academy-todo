@@ -7,6 +7,7 @@
 // would force a CSR bailout on the calendar/stats routes).
 
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import type { CategoryId, ViewId } from '@/lib/types';
 import { useTasks } from '@/context/TasksProvider';
 import { CATEGORIES, VIEWS } from '@/lib/store/sample-data';
@@ -24,6 +25,14 @@ interface SideNavProps {
 export function SideNav({ activeView, activeCat, activeRoute }: SideNavProps) {
   const router = useRouter();
   const { tasks } = useTasks();
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      setUserEmail(user?.email ?? null);
+    });
+  }, []);
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -52,7 +61,9 @@ export function SideNav({ activeView, activeCat, activeRoute }: SideNavProps) {
       </div>
 
       <div className="nav__user">
-        <span className="nav__user-avatar">민</span>
+        <span className="nav__user-avatar">
+          {userEmail ? userEmail[0].toUpperCase() : '?'}
+        </span>
         <span
           style={{
             display: 'flex',
@@ -61,8 +72,7 @@ export function SideNav({ activeView, activeCat, activeRoute }: SideNavProps) {
             minWidth: 0,
           }}
         >
-          <span className="nav__user-name">김민지</span>
-          <span className="nav__user-mail">minji@demodev.kr</span>
+          <span className="nav__user-mail">{userEmail ?? '…'}</span>
         </span>
         <Icon name="chevD" size={14} style={{ color: 'var(--fg-muted)' }} />
       </div>

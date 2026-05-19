@@ -26,7 +26,11 @@ vi.mock('@/lib/store/supabase-persistence', () => ({
 
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
-    auth: { getUser: () => Promise.resolve({ data: { user: { id: 'user-1' } } }) },
+    auth: {
+      getUser: () => Promise.resolve({ data: { user: { id: 'user-1' } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+      signOut: () => Promise.resolve({ error: null }),
+    },
   }),
 }));
 
@@ -99,7 +103,10 @@ describe('TasksProvider', () => {
     setup();
     await waitFor(() => expect(screen.getByTestId('first-done')).toHaveTextContent('false'));
     await userEvent.click(screen.getByText('toggleDone'));
-    expect(mockUpdateTask).toHaveBeenCalledWith(SAMPLE_TASKS[0].id, { done: true });
+    expect(mockUpdateTask).toHaveBeenCalledWith(
+      SAMPLE_TASKS[0].id,
+      expect.objectContaining({ done: true })
+    );
     expect(screen.getByTestId('first-done')).toHaveTextContent('true');
   });
 

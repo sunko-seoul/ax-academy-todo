@@ -29,7 +29,7 @@ describe('StatsScreen', () => {
       screen.getByText('완료한 할 일', { selector: '.kpi__label' }),
     ).toBeInTheDocument();
     expect(screen.getByText('연속 달성')).toBeInTheDocument();
-    expect(screen.getByText('가장 활발한 시간')).toBeInTheDocument();
+    expect(screen.getByText('이번 주 진행률')).toBeInTheDocument();
   });
 
   it('renders the four data panels', () => {

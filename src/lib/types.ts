@@ -26,6 +26,8 @@ export interface Task {
   done: boolean;
   notes: string;
   subs: Subtask[];
+  /** ISO 8601 timestamp of when the task was completed. Undefined if not completed or recorded before this field was added. */
+  completedAt?: string;
 }
 
 export interface Category {

@@ -1,20 +1,23 @@
 'use client';
 
-// Stats dashboard: KPI cards, weekly completion bars, category donut, category
-// progress bars, 20-week activity heatmap. All figures are fixed synthetic
-// data from stats-data.ts (see the /speckit-clarify decision) — the screen
-// does not reflect the user's live tasks.
+// Stats dashboard: KPI cards, weekly completion bars, category progress bars,
+// 20-week activity heatmap, streak. All figures are computed from the user's
+// live tasks via stats-selectors.ts pure functions.
 
 import { useState } from 'react';
 import { SideNav } from '@/components/shared/SideNav';
 import { Icon } from '@/components/shared/Icon';
+import { HEAT_COLORS } from '@/lib/stats-data';
+import { useTasks } from '@/context/TasksProvider';
+import { TODAY_KEY } from '@/lib/store/dates';
 import {
-  WEEK,
-  DONUT_DATA,
-  HEATMAP,
-  HEAT_COLORS,
-  CATEGORY_STATS,
-} from '@/lib/stats-data';
+  completionRate,
+  completedCount,
+  categoryStats,
+  weeklyChart,
+  activityHeatmap,
+  currentStreak,
+} from '@/lib/stats-selectors';
 
 type Range = 'week' | 'month' | 'quarter' | 'year';
 
@@ -29,29 +32,52 @@ const DOW_LBL = ['월', '화', '수', '목', '금', '토', '일'];
 
 export function StatsScreen() {
   const [range, setRange] = useState<Range>('week');
+  const { tasks } = useTasks();
 
-  const weekMax = Math.max(...WEEK.map((d) => d.total));
-  const totalDone = WEEK.reduce((s, d) => s + d.completed, 0);
-  const totalTasks = WEEK.reduce((s, d) => s + d.total, 0);
-  const completionPct = Math.round((totalDone / totalTasks) * 100);
+  // 앱의 "오늘" 기준: 주간 차트는 고정 TODAY_KEY, streak/heatmap은 실제 오늘
+  const REAL_TODAY = new Date().toISOString().slice(0, 10);
 
-  const maxCat = Math.max(...CATEGORY_STATS.map((c) => c.total));
+  // --- Selectors ---
+  const pct = completionRate(tasks);
+  const doneCount = completedCount(tasks);
+  const catStats = categoryStats(tasks);
+  const week = weeklyChart(tasks, TODAY_KEY);
+  const heatmap = activityHeatmap(tasks, REAL_TODAY);
+  const streak = currentStreak(tasks, REAL_TODAY);
 
-  const donutTotal = DONUT_DATA.reduce((s, d) => s + d.value, 0);
+  // --- Weekly chart ---
+  const weekMax = Math.max(...week.map((d) => d.total), 1);
+  const weekTotalDone = week.reduce((s, d) => s + d.completed, 0);
+  const weekTotalTasks = week.reduce((s, d) => s + d.total, 0);
+
+  // Weekly chart date subtitle
+  const weekStart = week[0]?.date ?? '';
+  const weekEnd = week[6]?.date ?? '';
+
+  // --- Category breakdown ---
+  const maxCat = Math.max(...catStats.map((c) => c.total), 1);
+
+  // --- Donut chart (category distribution of completed tasks) ---
+  const donutData = catStats
+    .filter((c) => c.done > 0)
+    .map((c) => ({ name: c.name, color: c.color, value: c.done }));
+  const donutTotal = donutData.reduce((s, d) => s + d.value, 0);
   const radius = 56;
   const cx = 70;
   const cy = 70;
   const stroke = 18;
   const circumference = 2 * Math.PI * radius;
   let cumulative = 0;
-  const arcs = DONUT_DATA.map((d) => {
-    const frac = d.value / donutTotal;
-    const dash = frac * circumference;
-    const gap = circumference - dash;
-    const offset = -cumulative * circumference;
-    cumulative += frac;
-    return { ...d, dash, gap, offset };
-  });
+  const arcs = donutTotal > 0
+    ? donutData.map((d) => {
+        const frac = d.value / donutTotal;
+        const dash = frac * circumference;
+        const gap = circumference - dash;
+        const offset = -cumulative * circumference;
+        cumulative += frac;
+        return { ...d, dash, gap, offset };
+      })
+    : [];
 
   return (
     <div className="stats">
@@ -81,14 +107,11 @@ export function StatsScreen() {
               <Icon name="trend" size={12} /> 완료율
             </div>
             <div className="kpi__value">
-              {completionPct}
+              {pct}
               <span className="unit">%</span>
             </div>
             <div className="kpi__sub">
-              <span className="kpi__delta">
-                <Icon name="arrowUp" size={11} /> 12%
-              </span>{' '}
-              지난주 대비
+              전체 {tasks.length}개 중 {doneCount}개 완료
             </div>
           </div>
           <div className="kpi">
@@ -96,11 +119,11 @@ export function StatsScreen() {
               <Icon name="check" size={12} /> 완료한 할 일
             </div>
             <div className="kpi__value">
-              {totalDone}
+              {doneCount}
               <span className="unit">개</span>
             </div>
             <div className="kpi__sub">
-              {totalTasks}개 중 — 하루 평균 {Math.round(totalDone / 7)}개
+              {tasks.length}개 중 — 이번 주 {weekTotalDone}개
             </div>
           </div>
           <div className="kpi">
@@ -109,20 +132,20 @@ export function StatsScreen() {
               연속 달성
             </div>
             <div className="kpi__value">
-              12<span className="unit">일</span>
+              {streak}<span className="unit">일</span>
             </div>
             <div className="kpi__sub">
-              <span className="kpi__delta">최고 기록 24일</span>
+              {streak > 0 ? `${streak}일 연속 달성 중` : '오늘 첫 완료를 해보세요'}
             </div>
           </div>
           <div className="kpi">
             <div className="kpi__label">
-              <Icon name="zap" size={12} /> 가장 활발한 시간
+              <Icon name="zap" size={12} /> 이번 주 진행률
             </div>
             <div className="kpi__value" style={{ fontSize: 22 }}>
-              10–12<span className="unit">시</span>
+              {weekTotalDone}<span className="unit">/{weekTotalTasks}</span>
             </div>
-            <div className="kpi__sub">오전 작업 비중 64%</div>
+            <div className="kpi__sub">이번 주 할 일 완료 현황</div>
           </div>
         </div>
 
@@ -133,7 +156,7 @@ export function StatsScreen() {
               <div>
                 <div className="panel__title">주간 완료 흐름</div>
                 <div className="panel__sub" style={{ marginTop: 4 }}>
-                  5월 11일 — 5월 17일
+                  {weekStart} — {weekEnd}
                 </div>
               </div>
               <div
@@ -181,7 +204,7 @@ export function StatsScreen() {
               </div>
             </div>
             <div className="chart">
-              {WEEK.map((d, i) => {
+              {week.map((d, i) => {
                 const hPct = (d.total / weekMax) * 100;
                 const donePct =
                   d.total === 0 ? 0 : (d.completed / d.total) * 100;
@@ -232,7 +255,7 @@ export function StatsScreen() {
               <div>
                 <div className="panel__title">카테고리 분포</div>
                 <div className="panel__sub" style={{ marginTop: 4 }}>
-                  이번 달 완료 100건
+                  완료한 할 일 {donutTotal}건
                 </div>
               </div>
             </div>
@@ -273,21 +296,25 @@ export function StatsScreen() {
                 </div>
               </div>
               <div className="donut__legend">
-                {DONUT_DATA.map((d) => (
-                  <div key={d.name} className="donut__legend-row">
-                    <span
-                      className="donut__legend-dot"
-                      style={{ background: d.color }}
-                    />
-                    <span style={{ flex: 1, minWidth: 90 }}>{d.name}</span>
-                    <span
-                      className="muted"
-                      style={{ font: '600 12px/1 var(--font-mono)' }}
-                    >
-                      {d.value}
-                    </span>
-                  </div>
-                ))}
+                {donutData.length > 0 ? (
+                  donutData.map((d) => (
+                    <div key={d.name} className="donut__legend-row">
+                      <span
+                        className="donut__legend-dot"
+                        style={{ background: d.color }}
+                      />
+                      <span style={{ flex: 1, minWidth: 90 }}>{d.name}</span>
+                      <span
+                        className="muted"
+                        style={{ font: '600 12px/1 var(--font-mono)' }}
+                      >
+                        {d.value}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="muted" style={{ fontSize: 12 }}>완료한 할 일이 없습니다</p>
+                )}
               </div>
             </div>
           </div>
@@ -305,7 +332,7 @@ export function StatsScreen() {
               </div>
             </div>
             <div className="cats">
-              {CATEGORY_STATS.map((c) => {
+              {catStats.map((c) => {
                 const pct = c.total ? (c.done / c.total) * 100 : 0;
                 const wPct = (c.total / maxCat) * 100;
                 return (
@@ -358,7 +385,7 @@ export function StatsScreen() {
             </div>
 
             <div className="streak">
-              {HEATMAP.map((row, dow) => (
+              {heatmap.map((row, dow) => (
                 <div
                   key={dow}
                   style={{ display: 'contents' }}
@@ -373,14 +400,8 @@ export function StatsScreen() {
                         className="streak__cell"
                         style={{
                           background: HEAT_COLORS[v],
-                          ...(dow === 4 && w === 19
-                            ? {
-                                outline: '2px solid var(--color-accent)',
-                                outlineOffset: 1,
-                              }
-                            : {}),
                         }}
-                        title={`${v}회 완료`}
+                        title={`${v > 0 ? `${v}단계 활동` : '활동 없음'}`}
                       />
                     ))}
                   </div>

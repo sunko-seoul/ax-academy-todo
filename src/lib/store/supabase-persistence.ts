@@ -24,6 +24,7 @@ function rowToTask(row: Record<string, unknown>): Task {
     done: (row.done as boolean) ?? false,
     notes: (row.notes as string) ?? '',
     subs,
+    completedAt: (row.completed_at as string) ?? undefined,
   };
 }
 
@@ -59,7 +60,16 @@ export async function updateTask(
   patch: Partial<Omit<Task, 'id' | 'subs'>>
 ): Promise<void> {
   const supabase = createClient();
-  await supabase.from('todos').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id);
+  // Map camelCase Task fields → snake_case DB columns
+  const { completedAt, ...rest } = patch;
+  const dbPatch: Record<string, unknown> = {
+    ...rest,
+    updated_at: new Date().toISOString(),
+  };
+  if ('completedAt' in patch) {
+    dbPatch.completed_at = completedAt ?? null;
+  }
+  await supabase.from('todos').update(dbPatch).eq('id', id);
 }
 
 /** 할 일 DELETE (subtasks cascade 자동 삭제) */

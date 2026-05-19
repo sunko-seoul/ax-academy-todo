@@ -135,7 +135,49 @@
 - [x] T019 [P] Add loading state to `src/components/login/LoginScreen.tsx` — 인증 진행 중 버튼 비활성화 및 로딩 인디케이터 표시 (T009에서 구현 완료)
 - [x] T020 [P] Add loading state to `src/context/TasksProvider.tsx` — 할 일 목록 로드 중 스켈레톤 또는 로딩 표시
 - [x] T021 Remove localStorage import from `src/context/TasksProvider.tsx` — `src/lib/store/persistence.ts` 의존성 제거 (사용하지 않는 import 정리)
-- [ ] T022 Run quickstart.md validation — 개발 서버 실행 후 전체 시나리오 수동 확인 (회원가입 → 로그인 → 할 일 CRUD → 로그아웃 → 비로그인 접근 차단)
+- [x] T022 Run quickstart.md validation — 개발 서버 실행 후 전체 시나리오 수동 확인 (회원가입 → 로그인 → 할 일 CRUD → 로그아웃 → 비로그인 접근 차단)
+
+---
+
+## Phase 9: E2E & Regression Test Setup
+
+**Purpose**: Playwright 설치 및 테스트 전용 Supabase 프로젝트 연결 설정
+
+> 테스트는 실제 Supabase 테스트 프로젝트에 연결 — 프로덕션 데이터와 완전히 분리
+
+- [x] T023 Install Playwright via `npm init playwright@latest` — TypeScript 선택, `tests/e2e/` 디렉터리 지정
+- [x] T024 [P] Create `.env.test` file — 테스트 전용 Supabase 프로젝트의 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` 설정 (`.gitignore`에 추가)
+- [x] T025 Configure `playwright.config.ts` — `baseURL: 'http://localhost:3000'`, `testDir: 'tests/e2e'`, `.env.test` 로드, `webServer` 설정으로 테스트 전 `next dev` 자동 실행
+- [x] T026 Create E2E test helper at `tests/e2e/helpers/auth.ts` — 테스트용 계정 생성(`signUpTestUser`), 로그인(`signInTestUser`), 정리(`deleteTestUser`) 함수 (Supabase Admin API 사용)
+
+**Checkpoint**: `npx playwright test --list` 실행 시 오류 없이 테스트 목록 출력 확인 ✅
+
+---
+
+## Phase 10: E2E Tests (User Story별 시나리오)
+
+**Purpose**: 실제 Supabase 연결 상태에서 전체 사용자 흐름 검증
+
+- [x] T027 [P] [US1] Create `tests/e2e/auth-email.spec.ts` — 회원가입 성공 후 `/main` 이동, 로그인 성공 후 `/main` 이동, 잘못된 비밀번호 시 에러 메시지 표시 검증
+- [x] T028 [P] [US2] Create `tests/e2e/route-guard.spec.ts` — 비로그인 상태에서 `/main` 접근 시 `/`로 리다이렉트, 로그인 상태에서 `/` 접근 시 `/main`으로 리다이렉트 검증
+- [x] T029 [P] [US3] Create `tests/e2e/logout.spec.ts` — 로그인 후 로그아웃 버튼 클릭 → `/` 이동 → `/main` 재접근 시 리다이렉트 검증
+- [x] T030 [P] [US5] Create `tests/e2e/todo-crud.spec.ts` — 로그인 후 할 일 추가 → 새로고침 후 유지 확인, 완료 처리 → 새로고침 후 상태 유지, 삭제 → 새로고침 후 사라짐 확인, 계정 A 할 일이 계정 B에게 안 보임 확인 (데이터 격리)
+
+> Google OAuth(US4)는 Google 인증 화면을 자동화할 수 없어 E2E 제외 — 수동 테스트로 대체
+
+**Checkpoint**: `npx playwright test` 실행 시 전체 통과 확인 ✅ (15/15)
+
+---
+
+## Phase 11: Regression Suite
+
+**Purpose**: 코드 변경 시 기존 기능이 깨지지 않는지 자동 검증
+
+- [x] T031 Add regression script to `package.json` — `"test:e2e": "playwright test"`, `"test:regression": "npm test && npm run test:e2e"` 스크립트 추가
+- [x] T032 Create `tests/e2e/regression.spec.ts` — Phase 10의 핵심 시나리오를 순서대로 실행하는 회귀 테스트 스위트 (회원가입 → 로그인 → 할 일 CRUD → 로그아웃 → 라우트 보호 전체 흐름)
+- [x] T033 Document regression test run in `specs/002-supabase-auth-cloud/quickstart.md` — `npm run test:regression` 실행 방법 및 `.env.test` 설정 안내 추가
+
+**Checkpoint**: `npm run test:regression` 실행 시 Vitest 유닛 테스트 + Playwright E2E 전체 통과 확인 ✅ (유닛 134개 + E2E 15개)
 
 ---
 
@@ -151,12 +193,16 @@
 - **Phase 6 (US4)**: US1 완료 후 (callback route T010 재사용)
 - **Phase 7 (US5)**: Phase 2 완료 후 시작 가능 (auth와 독립적이나 실제 테스트는 US1 필요)
 - **Phase 8 (Polish)**: 모든 유저 스토리 완료 후
+- **Phase 9 (E2E Setup)**: Phase 8 완료 후 — 별도 Supabase 테스트 프로젝트 필요
+- **Phase 10 (E2E Tests)**: Phase 9 완료 후 — T027~T030 병렬 실행 가능
+- **Phase 11 (Regression)**: Phase 10 완료 후
 
 ### Parallel Opportunities
 
 - T002, T003, T004, T005 — 모두 서로 다른 파일, 동시 실행 가능
 - T008 (US1 테스트 작성), T012 (US3 테스트 작성), T016 (US5 테스트 작성) — 병렬 가능
 - T019, T020 — 서로 다른 파일, 동시 실행 가능
+- T027, T028, T029, T030 — 각기 다른 spec 파일, 동시 실행 가능
 
 ---
 

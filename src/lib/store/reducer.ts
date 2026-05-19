@@ -55,9 +55,15 @@ export function tasksReducer(state: Task[], action: TaskAction): Task[] {
       return state.filter((t) => t.id !== action.id);
 
     case 'toggleDone':
-      return state.map((t) =>
-        t.id === action.id ? { ...t, done: !t.done } : t,
-      );
+      return state.map((t) => {
+        if (t.id !== action.id) return t;
+        const newDone = !t.done;
+        return {
+          ...t,
+          done: newDone,
+          completedAt: newDone ? new Date().toISOString() : undefined,
+        };
+      });
 
     case 'toggleStar':
       return state.map((t) =>

@@ -59,8 +59,39 @@ npm run dev
 
 ---
 
-## 7. 테스트 실행
+## 7. 유닛 테스트 실행
 
 ```bash
 npm test
 ```
+
+---
+
+## 8. E2E 테스트 실행
+
+`.env.test` 파일 확인 (없으면 `.env.local`과 동일한 값으로 생성):
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable-key>
+```
+
+개발 서버를 실행한 상태에서:
+
+```bash
+npm run test:e2e
+```
+
+> Playwright가 Chromium을 열고 실제 Supabase에 연결해 E2E 시나리오를 실행합니다.
+> 각 테스트는 종료 후 생성한 데이터를 자동 삭제합니다.
+
+---
+
+## 9. 회귀 테스트 실행 (유닛 + E2E 전체)
+
+```bash
+npm run test:regression
+```
+
+> Vitest 유닛 테스트 → Playwright E2E 테스트 순서로 전체 실행합니다.
+> 모든 테스트가 통과하면 배포 준비 완료입니다.

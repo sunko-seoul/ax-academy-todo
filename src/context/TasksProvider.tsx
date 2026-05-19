@@ -56,11 +56,27 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   // SSR 하이드레이션 일치를 위해 SAMPLE_TASKS로 초기화 후 Supabase 데이터로 교체
   const [tasks, dispatch] = useReducer(tasksReducer, SAMPLE_TASKS);
 
-  // 마운트 시 Supabase에서 실제 할 일 로드
+  // 마운트 시 + 로그인 상태 변경 시 Supabase에서 할 일 로드
   useEffect(() => {
+    const supabase = createClient();
+
+    // 최초 로드
     loadTasksFromSupabase().then((loaded) => {
       dispatch({ type: 'hydrate', tasks: loaded });
     });
+
+    // 로그인/로그아웃 이벤트 감지 → 재로드
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN') {
+        loadTasksFromSupabase().then((loaded) => {
+          dispatch({ type: 'hydrate', tasks: loaded });
+        });
+      } else if (event === 'SIGNED_OUT') {
+        dispatch({ type: 'hydrate', tasks: [] });
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const value: TasksContextValue = {
@@ -96,7 +112,13 @@ export function TasksProvider({ children }: { children: ReactNode }) {
 
     toggleDone: (id) => {
       const task = tasks.find((t) => t.id === id);
-      if (task) dbUpdateTask(id, { done: !task.done });
+      if (task) {
+        const newDone = !task.done;
+        dbUpdateTask(id, {
+          done: newDone,
+          completedAt: newDone ? new Date().toISOString() : undefined,
+        });
+      }
       dispatch({ type: 'toggleDone', id });
     },
 

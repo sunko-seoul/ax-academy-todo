@@ -19,6 +19,7 @@ vi.mock('@/lib/supabase/client', () => ({
       signInWithPassword: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
       signUp: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
       signInWithOAuth: vi.fn().mockResolvedValue({ data: {}, error: null }),
+      onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } }),
     },
   }),
 }));
